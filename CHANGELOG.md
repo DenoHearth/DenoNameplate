@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.7.1 — 2026-12-02
+- Code comments only: the game is called Forever everywhere in the source now. Nothing changes in game.
+
 ## v1.7.0 — 2026-11-11
 
 - Enemy players who cannot attack you, because you are not flagged for PvP, now have an orange health bar instead of red, as the game colours their name. Red again as soon as they can attack you

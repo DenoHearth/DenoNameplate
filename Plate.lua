@@ -993,7 +993,7 @@ function Plate:UpdateColor()
 	end
 end
 
--- Forever characters have a last name. UnitName gives it as its second value (Blizzard's Camelot
+-- Forever characters have a last name. UnitName gives it as its second value (Blizzard's Forever
 -- NameUtil joins the two the same way, with this separator: a space). Until 1.6.2 only the first
 -- value reached the plate. A secret part goes into the text as it is: never compared, never tested
 -- as a boolean; joining with .. is allowed and gives a secret the font string accepts.
