@@ -378,6 +378,12 @@ local spareHolder = CreateFrame("Frame")
 spareHolder:Hide()
 local spares = { auras = {}, purge = {}, cc = {} }
 
+-- Icons take no mouse (his wish, 1.7.2): no tooltip, no click on them; a click passes through to
+-- whatever is behind (the plate's own click area, the world).
+local function NoMouse(button)
+	button:EnableMouse(false)
+end
+
 local function BuildDebuffs(parent)
 	local container = CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
 	container:SetSize(1, 1)
@@ -394,6 +400,7 @@ local function BuildDebuffs(parent)
 		layout = { elementWidth = 20, elementHeight = 14, elementSpacing = 4, lineSpacing = 4 },
 		-- Every region is built and handed over here; the button is sealed afterwards.
 		initializeFrame = function(button)
+			NoMouse(button)
 			button:SetSize(20, 14)
 			local border = button:CreateTexture(nil, "BACKGROUND")
 			border:SetAllPoints()
@@ -432,6 +439,7 @@ local function BuildPurge(parent)
 		sortDirection = AuraContainerSortDirection.Normal,
 		layout = { elementWidth = 18, elementHeight = 18, elementSpacing = 4, lineSpacing = 4 },
 		initializeFrame = function(button)
+			NoMouse(button)
 			button:SetSize(18, 18)
 			local border = button:CreateTexture(nil, "BACKGROUND")
 			border:SetAllPoints()
@@ -456,6 +464,7 @@ local function BuildCC(parent)
 		candidateFilters = filters,
 		-- Every region is built and handed over here; the button is sealed afterwards.
 		initializeFrame = function(button)
+			NoMouse(button)
 			button:SetSize(CC_ICON, CC_ICON)
 			button:SetPoint("CENTER", cc, "CENTER")
 			local border = button:CreateTexture(nil, "BACKGROUND")
@@ -481,6 +490,7 @@ local function BuildCC(parent)
 	glow:AddAuraSlot(CC_KEY, "HARMFUL|PLAYER", {
 		candidateFilters = filters,
 		initializeFrame = function(button)
+			NoMouse(button)
 			button:SetSize(CC_ICON, CC_ICON)
 			button:SetPoint("CENTER", glow, "CENTER")
 			local text = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")

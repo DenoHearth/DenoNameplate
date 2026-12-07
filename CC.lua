@@ -12,7 +12,8 @@ ns.ccSpells = {
 	[6789] = true, [17925] = true, [17926] = true,   -- death coil
 	[339] = true, [1062] = true, [5195] = true, [5196] = true, [9852] = true, [9853] = true,   -- entangling roots
 	[5782] = true, [6213] = true, [6215] = true,   -- fear
-	[1499] = true, [14310] = true, [14311] = true,   -- freezing trap
+	[1499] = true, [14310] = true, [14311] = true,   -- freezing trap (the trap itself)
+	[3355] = true, [14308] = true, [14309] = true,   -- freezing trap: the frozen debuff on the mob (added by hand 1.7.2; the generator took only the trap)
 	[122] = true, [865] = true, [6131] = true, [10230] = true,   -- frost nova
 	[11071] = true, [12494] = true,   -- frostbite
 	[1776] = true, [1777] = true, [8629] = true, [11285] = true, [11286] = true,   -- gouge

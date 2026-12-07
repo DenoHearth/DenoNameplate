@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.7.2 — 2026-12-07
+- Hunter Freezing Trap now shows as the crowd control icon. The list held only the trap itself, not the frozen effect on the mob
+- Icons on NamePlates (crowd control, debuffs, removable buffs) no longer take the mouse: no tooltip, and a click goes through to whatever is behind them
+
 ## v1.7.1 — 2026-12-02
 - Code comments only: the game is called Forever everywhere in the source now. Nothing changes in game.
 
