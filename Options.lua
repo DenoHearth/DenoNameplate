@@ -250,6 +250,9 @@ function ns.BuildOptions()
 	Range(category, { "general", "ccGlowSeconds" }, "Crowd Control Glow",
 		"How many seconds before the crowd control ends the icon starts to glow and its number turns red.",
 		ns.CC_GLOW_MIN, ns.CC_GLOW_MAX, 1)
+	Toggle(category, { "general", "showPetHappiness" }, "Show Pet Happiness Warning",
+		"A glowing square with your pet's face beside the crowd control icon on your pet's NamePlate while it is "
+		.. "not Happy (below 125% damage). Hunters only.")
 	Toggle(category, { "general", "showPurge" }, "Show Removable Enemy Buffs",
 		"Magic buffs on an enemy that can be dispelled or purged, in a blue frame beside its NamePlate. Only while "
 		.. "you can remove one: with a Felhunter out, or as a Shaman or Priest.")
@@ -269,6 +272,10 @@ function ns.BuildOptions()
 		"An enemy health bar turns orange once its health is under the percent below.")
 	Range(category, { "general", "executePercent" }, "Execute Percent",
 		"Health percent under which the bar turns orange. 25 suits Drain Soul.", 5, 50, 5)
+	Toggle(category, { "general", "showRange" }, "Show Range In Yards (Hunter)",
+		"Hunters only: the distance to your target in yards, in a dark box left of its NamePlate. Green: Auto Shot "
+		.. "can fire (8-35 yards). Red: too close, under 8 yards. Grey: too far. The game gives steps, not the exact yard: "
+		.. "30 means 25 to 30 yards.")
 	Toggle(category, { "general", "showSurname" }, "Show Last Names",
 		"Forever characters have a last name. On (default): player NamePlates show the first and the last name. "
 		.. "Off: the first name only. Characters without a last name and creatures are not changed.")

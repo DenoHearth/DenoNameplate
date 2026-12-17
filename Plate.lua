@@ -349,15 +349,19 @@ function ns.CreatePlate(base)
 	level.text:SetPoint("CENTER", 1, 0)
 	level:Hide()
 
+	-- hunter yards box left of the bar (Range.lua); what sits left of the bar hangs on leftEdge,
+	-- which moves out past the box while it shows
+	ns.BuildRangeBox(plate)
+
 	plate.classification = plate:CreateTexture(nil, "OVERLAY")
 	plate.classification:SetSize(14, 13)
-	plate.classification:SetPoint("RIGHT", health, "LEFT", 0, 0)
+	plate.classification:SetPoint("RIGHT", plate.leftEdge, "RIGHT", 0, 0)
 	plate.classification:Hide()
 
 	plate.raidIcon = plate:CreateTexture(nil, "OVERLAY")
 	plate.raidIcon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
 	plate.raidIcon:SetSize(22, 22)
-	plate.raidIcon:SetPoint("RIGHT", health, "LEFT", -15, 0)
+	plate.raidIcon:SetPoint("RIGHT", plate.leftEdge, "RIGHT", -15, 0)
 	plate.raidIcon:Hide()
 
 	plate.questIcon = plate:CreateTexture(nil, "ARTWORK")
@@ -664,14 +668,21 @@ function Plate:ApplyOptions()
 		self.clickBox:Hide()
 	end
 
+	-- His own pet's plate (his ask, 2026-12-16: "if my pet gets any debuffs make sure I can see it"):
+	-- friendly, yet it shows every debuff on the pet, from anyone, and its crowd control icon.
+	local ownPet = self.unit ~= nil and Plain(UnitIsUnit(self.unit, "pet")) == true
+	local showDebuffs = not self.isFriend or ownPet
+
 	if self.auras then
+		-- the row lists your own debuffs on enemies, everybody's on your pet
+		pcall(self.auras.SetAuraGroupFilterString, self.auras, "debuffs", ownPet and "HARMFUL" or "HARMFUL|PLAYER")
 		self.auras:ClearAllPoints()
 		if options.name.displayName then
 			self.auras:SetPoint("BOTTOMLEFT", health, "TOPLEFT", 0, options.name.fontSize + 9)
 		else
 			self.auras:SetPoint("BOTTOMLEFT", health, "TOPLEFT", 0, 4)
 		end
-		self.auras:SetEnabled(general.showAuras and not self.isFriend)
+		self.auras:SetEnabled(general.showAuras and showDebuffs)
 	end
 	if self.purge then
 		-- to the right of the bar, past the level box
@@ -682,13 +693,84 @@ function Plate:ApplyOptions()
 	if self.cc then
 		-- top middle: over the name, and over the debuff row when that is shown
 		local lift = (options.name.displayName and options.name.fontSize + 9 or 4) + (general.showAuras and 20 or 0)
-		local shown = general.showCC and not self.isFriend
+		local shown = general.showCC and showDebuffs
 		self.cc:ClearAllPoints()
 		-- by its centre: the client resizes a container around its slot
 		self.cc:SetPoint("CENTER", health, "TOP", 0, lift + CC_ICON / 2)
 		self.cc:SetEnabled(shown)
 		if self.ccGlow then self.ccGlow:SetEnabled(shown) end
 	end
+end
+
+------------------------------------------------------------------------------------------
+-- Pet happiness warning (his ask, 2026-12-17): on his own pet's plate, a square the size of the
+-- crowd control icon, right beside it, with the action bar proc glow, while the pet is below
+-- Happy (125% damage). Beside it, not in its place, so a stun or fear on the pet stays visible.
+-- Happiness is plain data (C_PetInfo.GetPetHappiness, no secret flag), so an ordinary texture
+-- and flipbook do it.
+------------------------------------------------------------------------------------------
+local HAPPY = 3
+local HAPPINESS_ATLAS = { [1] = "UI-PetMad", [2] = "UI-PetNeutral" }
+
+function Plate:EnsureHappiness()
+	if self.happiness then return self.happiness end
+	local square = CreateFrame("Frame", nil, self)
+	square:SetSize(CC_ICON, CC_ICON)
+	square:EnableMouse(false)
+	square:SetFrameLevel(self:GetFrameLevel() + 6)
+	local border = square:CreateTexture(nil, "BACKGROUND")
+	border:SetAllPoints()
+	border:SetColorTexture(0, 0, 0, 1)
+	local fill = square:CreateTexture(nil, "BORDER")
+	fill:SetPoint("TOPLEFT", 1, -1)
+	fill:SetPoint("BOTTOMRIGHT", -1, 1)
+	fill:SetColorTexture(0.12, 0.1, 0.06, 1)
+	local face = square:CreateTexture(nil, "ARTWORK")
+	face:SetPoint("TOPLEFT", 2, -2)
+	face:SetPoint("BOTTOMRIGHT", -2, 2)
+	square.face = face
+	local glow = square:CreateTexture(nil, "OVERLAY")
+	glow:SetAtlas(CC_GLOW_ATLAS)
+	glow:SetSize(CC_GLOW_SIZE, CC_GLOW_SIZE)
+	glow:SetPoint("CENTER")
+	local loop = square:CreateAnimationGroup()
+	loop:SetLooping("REPEAT")
+	local flip = loop:CreateAnimation("FlipBook")
+	flip:SetDuration(1)
+	flip:SetFlipBookRows(CC_GLOW_ROWS)
+	flip:SetFlipBookColumns(CC_GLOW_COLUMNS)
+	flip:SetFlipBookFrames(CC_GLOW_FRAMES)
+	flip:SetTarget(glow)
+	square.loop = loop
+	square:Hide()
+	self.happiness = square
+	return square
+end
+
+function Plate:UpdateHappiness()
+	local unit = self.unit
+	local level
+	if unit and ns.db.general.showPetHappiness and C_PetInfo and C_PetInfo.GetPetHappiness
+		and Plain(UnitIsUnit(unit, "pet")) == true then
+		local ok, happiness = pcall(C_PetInfo.GetPetHappiness)
+		if ok and type(happiness) == "number" and happiness >= 1 and happiness < HAPPY then level = happiness end
+	end
+	if not level then
+		if self.happiness then
+			self.happiness.loop:Stop()
+			self.happiness:Hide()
+		end
+		return
+	end
+	local square = self:EnsureHappiness()
+	local options, general = self.options, ns.db.general
+	-- level with the crowd control icon, one icon and a gap to its right
+	local lift = (options.name.displayName and options.name.fontSize + 9 or 4) + (general.showAuras and 20 or 0)
+	square:ClearAllPoints()
+	square:SetPoint("CENTER", self.health, "TOP", CC_ICON + 4, lift + CC_ICON / 2)
+	square.face:SetAtlas(HAPPINESS_ATLAS[level])
+	square:Show()
+	if not square.loop:IsPlaying() then square.loop:Play() end
 end
 
 ------------------------------------------------------------------------------------------
@@ -804,6 +886,11 @@ function Plate:ClearUnit()
 	if self.cc then self.cc:SetEnabled(false) end
 	if self.purge then self.purge:SetEnabled(false) end
 	if self.ccGlow then self.ccGlow:SetEnabled(false) end
+	if self.happiness then
+		self.happiness.loop:Stop()
+		self.happiness:Hide()
+	end
+	ns.UpdateRange(self)
 	self:Hide()
 end
 
@@ -826,6 +913,7 @@ function Plate:Refresh()
 	self:UpdateRaidIcon()
 	self:UpdateQuestIcon()
 	self:UpdateCast()
+	self:UpdateHappiness()
 end
 
 function Plate:OnEvent(event)
@@ -1093,6 +1181,7 @@ function Plate:UpdateTarget()
 		self:SetBorderColor(false)
 		self:SetScale(1)
 	end
+	ns.UpdateRange(self)
 end
 
 function Plate:UpdateLevel()

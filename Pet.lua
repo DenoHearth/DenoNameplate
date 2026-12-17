@@ -1,5 +1,5 @@
 -- Demon frame: the pet frame in Blizzard's own art with a wider health bar (name and health on it,
--- stance above), a thin mana line and a cast bar under it. His design, 2026-10-23 (simulator
+-- stance above until 2026-12-16, now a happiness face left of the portrait for hunter pets), a thin mana line and a cast bar under it. His design, 2026-10-23 (simulator
 -- mock-ups _mock_db_tw / _mock_db_cb / _mock_db_move). Holding Alt out of combat lays an invisible
 -- drag area over the demon frame and over Blizzard's pet action bar; Alt + left drag moves that piece.
 -- No box, no label: his word 2026-11-05 (was Ctrl with a blue box and a switch in Options).
@@ -26,8 +26,6 @@ if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter then
 		{ threshold = 0, format = "%.1f", step = 0.1, rounding = Enum.NumericRuleFormatRounding.Up },
 	})
 end
-
-local PET_MODES = { PET_MODE_AGGRESSIVE = true, PET_MODE_DEFENSIVE = true, PET_MODE_PASSIVE = true, PET_MODE_ASSIST = true }
 
 local frame              -- the demon frame (a secure unit button: click targets the pet)
 local movers = {}        -- name -> invisible drag area shown while Alt is held
@@ -68,6 +66,10 @@ end
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 local RETAIL_SHEET, SHEET_W, SHEET_H = 4642466, 2048, 1024
 local TOT_RING = { 1113, 1353, 315, 413 }   -- ui-hud-unitframe-targetoftarget-portraiton on that sheet (2x)
+-- The gold circle in that art (measured on the art, 2x pixels x 10-88, y 6-83): centre and size in
+-- frame units. The bar slots start inside the circle's right side, so a straight cut always took a
+-- grey piece of them along (the "square" he saw, 2026-12-16); a round mask keeps only the circle.
+local RING_X, RING_Y, RING_SIZE = 24.5, -22.25, 40.5
 
 local function Bar(parent, file)
 	local bar = CreateFrame("StatusBar", nil, parent)
@@ -103,13 +105,44 @@ local function Build()
 
 	-- the round left part of the pet frame's ring; the rest of that art is the small frame's bar slots
 	local ring = frame:CreateTexture(nil, "ARTWORK")
-	local part = 0.36
+	local part = 0.375   -- the whole circle (ends at x 88 of 240); the mask below cuts the slots off
 	local left, right, top, bottom = TOT_RING[1], TOT_RING[2], TOT_RING[3], TOT_RING[4]
 	local cut = left + (right - left) * part
 	ring:SetTexture(RETAIL_SHEET)
 	ring:SetTexCoord(left / SHEET_W, cut / SHEET_W, top / SHEET_H, bottom / SHEET_H)
 	ring:SetSize((cut - left) / 2, (bottom - top) / 2)
 	ring:SetPoint("TOPLEFT", 0, 0)
+	local ringMask = frame:CreateMaskTexture()
+	ringMask:SetAtlas("CircleMaskScalable")
+	ringMask:SetSize(RING_SIZE, RING_SIZE)
+	ringMask:SetPoint("CENTER", frame, "TOPLEFT", RING_X, RING_Y)
+	ring:AddMaskTexture(ringMask)
+
+	-- Pet happiness left of the portrait (his ask, 2026-12-16): Blizzard's own indicator, the face
+	-- the pet window shows, with its tooltip (damage %, loyalty, diet). It updates itself on
+	-- UNIT_HAPPINESS / UNIT_PET and hides for pets that are not a hunter's.
+	local ok, happiness = pcall(CreateFrame, "Frame", nil, frame, "PetFrameHappinessTemplate")
+	if ok and happiness then
+		happiness:SetSize(20, 19)
+		happiness:SetPoint("RIGHT", frame, "TOPLEFT", 4, RING_Y)
+		happiness:Hide()
+		frame.happiness = happiness
+
+		-- Click the face to feed (his ask, 2026-12-16). Addon code may not cast, so a secure macro
+		-- button lies over the face: "/cast Feed Pet" then "/use <bag> <slot>" of the best food,
+		-- set out of combat only (the way Hunter's Field Guide feeds from its pet page). It is the
+		-- pet frame's child, not the face's: the face hides itself in combat, which would be blocked.
+		local feed = CreateFrame("Button", nil, frame, "SecureActionButtonTemplate")
+		feed:SetAllPoints(happiness)
+		feed:SetFrameLevel(happiness:GetFrameLevel() + 2)
+		feed:RegisterForClicks("LeftButtonUp")
+		feed:SetAttribute("useOnKeyDown", false)
+		feed:SetAttribute("type", "macro")
+		feed:SetAttribute("macrotext", "")
+		feed:SetScript("OnEnter", function(self) ns.PetFeedTooltip(self) end)
+		feed:SetScript("OnLeave", GameTooltip_Hide)
+		frame.feed = feed
+	end
 
 	local health = Bar(frame, MEDIA .. "pet-health.tga")
 	health:SetSize(BAR_WIDTH, 12)
@@ -131,10 +164,7 @@ local function Build()
 	frame.name:SetPoint("RIGHT", health, "RIGHT", -40, 0)
 	frame.name:SetJustifyH("LEFT")
 	frame.healthText = Text(over, 9, "RIGHT", -4)
-	frame.stance = Text(frame, 8, "BOTTOMLEFT", 0)
-	frame.stance:ClearAllPoints()
-	frame.stance:SetPoint("BOTTOMLEFT", health, "TOPLEFT", 1, 1)
-	frame.stance:SetTextColor(0.6, 0.62, 0.68)
+	-- The pet's mode line above the bar ("Assist", "Defensive", ...) is gone: his ask, 2026-12-16.
 
 	-- cast bar under the mana line, Blizzard's cast fill, icon to its left
 	local cast = Bar(frame, ns.WHITE)
@@ -169,8 +199,105 @@ local function Build()
 end
 
 ------------------------------------------------------------------------------------------
--- Updating
+-- Feeding
 ------------------------------------------------------------------------------------------
+local FEED_PET = 6991
+
+-- How well a pet eats food by level (the classic rule, as cMaNGOS Pet::GetCurrentFoodBenefitLevel has
+-- it): within 5 levels full, within 10 half, within 14 a little, more than 14 below the pet's level
+-- it will not eat it at all. Forever is assumed to keep that rule (not measured).
+local TIERS = {
+	{ text = "best food for its level", r = 0.2, g = 0.85, b = 0.2 },
+	{ text = "good food, a little low level", r = 0.95, g = 0.8, b = 0.1 },
+	{ text = "poor food, low level", r = 0.95, g = 0.5, b = 0.1 },
+}
+local function FoodTier(petLevel, foodLevel)
+	if type(petLevel) ~= "number" or type(foodLevel) ~= "number" then return 2 end
+	if petLevel <= foodLevel + 5 then return 1 end
+	if petLevel <= foodLevel + 10 then return 2 end
+	if petLevel <= foodLevel + 14 then return 3 end
+	return nil
+end
+
+-- The food to give: what the game says the pet eats, the best level tier first, then the biggest
+-- pile. Also says whether there was food it eats that is all too low level.
+local function BestFood()
+	if not (C_PetInfo and C_PetInfo.CanPetEatItem and C_Container) then return end
+	local petLevel = Plain(UnitLevel(UNIT))
+	local foods, best, tooLow = {}, nil, false
+	-- NUM_TOTAL_EQUIPPED_BAG_SLOTS takes in the reagent bag (bag 5); NUM_BAG_SLOTS stops at 4.
+	for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			local id = info and Plain(info.itemID)
+			if id then
+				local food = foods[id]
+				if food == nil then
+					local ok, eats = pcall(C_PetInfo.CanPetEatItem, id)
+					food = false
+					if ok and Plain(eats) == true then
+						local name, _, _, itemLevel = C_Item.GetItemInfo(id)
+						local tier = FoodTier(petLevel, Plain(itemLevel))
+						if tier then
+							food = { bag = bag, slot = slot, count = 0, tier = tier, level = Plain(itemLevel) or 0,
+								name = Plain(name) or Plain(info.itemName) or "food", icon = Plain(info.iconFileID) }
+						else
+							tooLow = true
+						end
+					end
+					foods[id] = food
+				end
+				if food then food.count = food.count + (Plain(info.stackCount) or 1) end
+			end
+		end
+	end
+	for _, food in pairs(foods) do
+		if food and (not best or food.tier < best.tier
+			or (food.tier == best.tier and (food.count > best.count
+			or (food.count == best.count and food.level < best.level)))) then
+			best = food
+		end
+	end
+	return best, tooLow
+end
+
+local function UpdateFeed()
+	local feed = frame and frame.feed
+	if not feed then return end
+	if InCombatLockdown() then
+		feed.pending = true
+		return
+	end
+	feed.pending = false
+	local spell = C_Spell.GetSpellName(FEED_PET)
+	local best, tooLow
+	if spell and Plain(UnitExists(UNIT)) and C_SpellBook.IsSpellKnown(FEED_PET) then best, tooLow = BestFood() end
+	feed.food, feed.tooLow = best, tooLow
+	feed:SetAttribute("macrotext", best and ("/cast %s\n/use %d %d"):format(spell, best.bag, best.slot) or "")
+end
+
+-- The face's own tooltip (mood, damage, loyalty, diet), then what a click feeds.
+function ns.PetFeedTooltip(owner)
+	local happiness = frame.happiness
+	if not happiness:IsShown() or not happiness.tooltipData then return end
+	happiness:OnEnter()   -- Blizzard's lines, anchored on the face (the same spot as this button)
+	local feed = frame.feed
+	local food = feed.food
+	GameTooltip_AddBlankLineToTooltip(GameTooltip)
+	if InCombatLockdown() then
+		GameTooltip_AddNormalLine(GameTooltip, "Feeding waits until combat ends.")
+	elseif food then
+		local tier = TIERS[food.tier]
+		GameTooltip_AddHighlightLine(GameTooltip, ("Click: feed %s (%d left)"):format(food.name, food.count))
+		GameTooltip:AddLine(tier.text, tier.r, tier.g, tier.b)
+	elseif feed.tooLow then
+		GameTooltip:AddLine("All the food it eats in your bags is too low level for it.", 1, 0.3, 0.3, true)
+	else
+		GameTooltip:AddLine("No food it eats in your bags.", 1, 0.3, 0.3, true)
+	end
+	GameTooltip:Show()
+end
+
 local function UpdateHealth()
 	local health = frame.health
 	health:SetMinMaxValues(0, UnitHealthMax(UNIT))
@@ -181,19 +308,6 @@ end
 local function UpdatePower()
 	frame.power:SetMinMaxValues(0, UnitPowerMax(UNIT))
 	frame.power:SetValue(UnitPower(UNIT))
-end
-
-local function UpdateStance()
-	local stance
-	for i = 1, NUM_PET_ACTION_SLOTS or 10 do
-		local name, _, isToken, isActive = GetPetActionInfo(i)
-		name, isToken, isActive = Plain(name), Plain(isToken), Plain(isActive)
-		if isToken and isActive and name and PET_MODES[name] then
-			stance = _G[name]
-			break
-		end
-	end
-	frame.stance:SetText(stance or "")
 end
 
 local function StopCast()
@@ -236,8 +350,9 @@ local function UpdateAll()
 	frame.name:SetText(UnitName(UNIT))
 	UpdateHealth()
 	UpdatePower()
-	UpdateStance()
 	UpdateCast()
+	if frame.happiness then frame.happiness:UpdateHappiness() end
+	UpdateFeed()
 end
 
 local CAST_EVENTS = {
@@ -253,8 +368,8 @@ local function OnEvent(_, event)
 		UpdatePower()
 	elseif CAST_EVENTS[event] then
 		UpdateCast()
-	elseif event == "PET_BAR_UPDATE" then
-		UpdateStance()
+	elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_REGEN_ENABLED" then
+		UpdateFeed()
 	else
 		UpdateAll()
 	end
@@ -440,7 +555,9 @@ function ns.StartPetFrame()
 	end
 	for event in pairs(CAST_EVENTS) do frame:RegisterUnitEvent(event, UNIT) end
 	frame:RegisterUnitEvent("UNIT_PET", "player")
-	frame:RegisterEvent("PET_BAR_UPDATE")
+	frame:RegisterUnitEvent("UNIT_LEVEL", UNIT)
+	frame:RegisterEvent("BAG_UPDATE_DELAYED")
+	frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 	frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 	UpdateAll()
 end

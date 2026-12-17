@@ -153,6 +153,9 @@ function ns.StartDriver()
 	driver:RegisterEvent("RAID_TARGET_UPDATE")
 	driver:RegisterEvent("QUEST_LOG_UPDATE")
 	driver:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE")
+	-- pet happiness square on his own pet's plate
+	driver:RegisterUnitEvent("UNIT_HAPPINESS", "pet")
+	driver:RegisterUnitEvent("UNIT_PET", "player")
 	driver:SetScript("OnEvent", function(self, event, unit)
 		if event == "NAME_PLATE_UNIT_ADDED" then
 			OnAdded(unit)
@@ -164,6 +167,8 @@ function ns.StartDriver()
 			for _, plate in pairs(active) do plate:UpdateRaidIcon() end
 		elseif event == "QUEST_LOG_UPDATE" then
 			for _, plate in pairs(active) do plate:UpdateQuestIcon() end
+		elseif event == "UNIT_HAPPINESS" or event == "UNIT_PET" then
+			for _, plate in pairs(active) do plate:UpdateHappiness() end
 		elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
 			for _, plate in pairs(active) do
 				plate:UpdateColor()

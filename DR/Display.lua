@@ -29,8 +29,8 @@ end
 local function newIcon(plate, index)
 	local icon = CreateFrame("Frame", nil, plate)
 	icon:SetSize(SIZE, SIZE)
-	-- left of the bar, past the elite mark
-	icon:SetPoint("RIGHT", plate.health, "LEFT", -16 - (index - 1) * (SIZE + GAP), 0)
+	-- left of the bar, past the elite mark (and past the hunter yards box while it shows)
+	icon:SetPoint("RIGHT", plate.leftEdge, "RIGHT", -16 - (index - 1) * (SIZE + GAP), 0)
 	icon.border = icon:CreateTexture(nil, "BACKGROUND")
 	icon.border:SetPoint("TOPLEFT", -1, 1)
 	icon.border:SetPoint("BOTTOMRIGHT", 1, -1)

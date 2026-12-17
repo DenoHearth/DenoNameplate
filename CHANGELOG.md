@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.9.5 — 2026-12-17
+- Your pet's NamePlate: while your hunter pet is not Happy (below 125% damage), a glowing square with its face shows right beside the crowd control icon, so a stun or fear on the pet still shows too. Option "Show Pet Happiness Warning" (on)
+
+## v1.9.4 — 2026-12-16
+- Pet frame: feeding from the happiness face also finds food in your reagent bag
+
+## v1.9.3 — 2026-12-16
+- Pet frame: click the happiness face to feed your pet. It picks food from your bags that your pet eats, the best for its level first (food more than 14 levels below your pet is skipped, it would not eat it), then the biggest pile. Hover the face to see what a click feeds. Not in combat
+
+## v1.9.2 — 2026-12-16
+- Your pet's NamePlate shows every debuff on your pet (from any enemy, not only yours) above its bar, and the crowd control icon when it is stunned, feared or sheeped. Other friendly plates stay clean
+
+## v1.9.1 — 2026-12-16
+- Pet frame: your hunter pet's happiness shows left of its portrait, the same face as in the pet window. Hover it for the damage bonus, loyalty and diet
+- Pet frame: the grey square peeking out behind the portrait ring is gone; the ring is cut round now
+- Pet frame: the pet's mode ("Assist", "Defensive", "Passive") no longer shows above its name
+
+## v1.9.0 — 2026-12-16
+- Hunters: the yards box now shows every yard ("27 yd"), not only steps. How it is done comes from the addon Distance to Target by jlblancolb (MIT, its estimator is included with credit): the game gives your own position, so each range check read from a new spot narrows the circle the target can be in, and a particle filter turns that into one number. Its author measured about half a yard off on Forever, within 2 yards 90% of the time
+- The number sharpens while you move; standing still it stays within the step. "~27 yd" means the estimate is still unsure
+- Party and raid members in the open world (and a few NPCs): the exact distance, straight from the game
+- In dungeons the game hides your position, so the box shows the step there as before ("30 yd" = 25 to 30)
+- More checks: every spell in your spellbook with a range is used too; a spell that contradicts the item checks is ignored, and after three times dropped
+- Interaction distances use the measured Forever edges for every race
+
+## v1.8.0 — 2026-12-16
+- Hunters: the distance to your target in yards, in a dark box left of its NamePlate (same look as the level box). Green: Auto Shot can fire (8-35 yards). Red: too close, the dead zone under 8 yards. Grey: too far
+- The game does not tell addons the exact distance, so the number is the top of a step ("30 yd" means 25 to 30 yards, "40+ yd" past the longest check)
+- Steps: 5, 8, 10, 15, 20, 25, 28, 30, 35, 40, 45 yards (the full Forever item list from LibRangeCheck-3.0)
+- Every range item checked against Forever's own game data: one item in the 20-yard group really reaches 150 yards and froze the box on 20 yd. It and two other wrong items are out; a check that says "in range" while a longer one says "out of range" is ignored and, after three times, dropped
+- New option on the General page: "Show Range In Yards (Hunter)", on by default
+- The elite mark, raid icon and diminishing returns icons move out past the box while it shows
+
 ## v1.7.2 — 2026-12-07
 - Hunter Freezing Trap now shows as the crowd control icon. The list held only the trap itself, not the frozen effect on the mob
 - Icons on NamePlates (crowd control, debuffs, removable buffs) no longer take the mouse: no tooltip, and a click goes through to whatever is behind them
