@@ -69,6 +69,11 @@ ns.defaults = {
 		hideWorldNames = false, -- the game's own floating names; off: the addon never touches them unless he switches this on
 		showMyPetPlate = true,  -- his ask, 2026-11-05: a NamePlate on his own pet, on by default
 		showAllPets = false,    -- other players' pets too (his ask, 2026-11-05: an option, off by default)
+		-- with all pets shown, his own pet and other players' pets had the same blue bar (his report, 2026-12-18);
+		-- his pick from the mock-up: his pet teal, other players' pets faded and smaller
+		colorMyPet = true,      -- his own pet's health bar in myPetColor
+		myPetColor = { 0, 0.8, 0.725, 1 },
+		fadeOtherPets = true,   -- friendly players' pets at 60% alpha and 85% size, unless targeted
 		showBox = false,
 		minimap = { show = true, angle = 200 },
 		-- the demon frame (pet frame with cast bar); Alt + drag moves it and the pet buttons (always on)

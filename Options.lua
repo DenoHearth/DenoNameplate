@@ -139,11 +139,12 @@ local function FontControls(category, group, prefix)
 	Select(category, { group, prefix, "fontFlags" }, "Font Outline", nil, FONT_FLAGS)
 end
 
--- A colour: the Settings API has no colour control, so a button opens the picker. `key` is the
--- colour's name under health: backgroundColor, playerColor (his own enemy player colour) or peacefulColor.
-local function ColorButtons(layout, group, key, label, tooltip)
+-- A colour: the Settings API has no colour control, so a button opens the picker. `get` returns
+-- the colour table in use and its default: a group's health colours (backgroundColor, playerColor,
+-- peacefulColor) or a General one (myPetColor).
+local function ColorPicker(layout, get, label, tooltip)
 	local function Open()
-		local color = ns.GroupOptions(group).health[key]
+		local color = get()
 		local previous = { color[1], color[2], color[3], color[4] }
 		local function Apply()
 			local r, g, b = ColorPickerFrame:GetColorRGB()
@@ -161,12 +162,18 @@ local function ColorButtons(layout, group, key, label, tooltip)
 		})
 	end
 	local function Reset()
-		local color, default = ns.GroupOptions(group).health[key], ns.GroupDefaults(group).health[key]
+		local color, default = get()
 		color[1], color[2], color[3], color[4] = default[1], default[2], default[3], default[4]
 		ns.UpdateAllPlates()
 	end
 	layout:AddInitializer(CreateSettingsButtonInitializer(label, "Choose", Open, tooltip, true))
 	layout:AddInitializer(CreateSettingsButtonInitializer("Reset " .. label, "Reset", Reset, nil, true))
+end
+
+local function ColorButtons(layout, group, key, label, tooltip)
+	ColorPicker(layout, function()
+		return ns.GroupOptions(group).health[key], ns.GroupDefaults(group).health[key]
+	end, label, tooltip)
 end
 
 local function BuildUnitPage(parent, group, title)
@@ -286,6 +293,13 @@ function ns.BuildOptions()
 	Toggle(category, { "general", "showAllPets" }, "Show All Pets",
 		"On: friendly players' pets get a NamePlate too. Off (default): of the friendly pets only your own has one. "
 		.. "Enemy players' pets always have a NamePlate.")
+	Toggle(category, { "general", "colorMyPet" }, "Color My Pet",
+		"On (default): your own pet's health bar takes the colour below, so it stands out from other players' pets.")
+	ColorPicker(layout, function() return ns.db.general.myPetColor, ns.defaults.general.myPetColor end,
+		"My Pet's Color", "Health bar colour of your own pet while Color My Pet is on. Teal by default.")
+	Toggle(category, { "general", "fadeOtherPets" }, "Fade Other Players' Pets",
+		"On (default): friendly players' pets are shown faded (60%) and smaller (85%), unless you target one. "
+		.. "Your own pet and enemy players' pets are not changed.")
 	Toggle(category, { "general", "hideWorldNames" }, "Hide The Game's Large Names",
 		"The game writes a large name over every player and creature that has no NamePlate (too far away or out of sight). "
 		.. "On: players and mobs are named on their NamePlate only; quest givers, vendors and trainers keep their name. "

@@ -49,6 +49,20 @@ local function IsFriendly(unit)
 	return not Plain(UnitCanAttack("player", unit))
 end
 
+-- Pets on friendly plates (his report, 2026-12-18: with all pets shown, allies' pets had the same
+-- colour as his own). His own pet takes his chosen colour; other friendly players' pets are faded
+-- and smaller unless targeted. A secret answer counts as no.
+local OTHER_PET_ALPHA, OTHER_PET_SCALE = 0.6, 0.85
+
+local function IsOwnPet(unit)
+	return Plain(UnitIsUnit(unit, "pet")) and true or false
+end
+
+local function IsOtherPlayersFriendlyPet(unit, isFriend)
+	if not isFriend or type(UnitIsOtherPlayersPet) ~= "function" then return false end
+	return Plain(UnitIsOtherPlayersPet(unit)) and true or false
+end
+
 -- Health percent arrives as 0-1; this curve scales it to 0-100 inside the client.
 local percentCurve = C_CurveUtil.CreateCurve()
 percentCurve:SetType(Enum.LuaCurveType.Linear)
@@ -898,6 +912,8 @@ function Plate:Refresh()
 	local unit = self.unit
 	if not unit then return end
 	self.isFriend = IsFriendly(unit)
+	self.isOwnPet = IsOwnPet(unit)
+	self.isOtherPet = IsOtherPlayersFriendlyPet(unit, self.isFriend)
 	self:ApplyOptions()
 	if self.eventsModern ~= self.modern then self:RegisterEvents() end
 	self:UpdatePower()
@@ -1056,7 +1072,11 @@ function Plate:UpdateColor()
 	local isPlayer = Plain(UnitIsPlayer(unit))
 	local classColor = isPlayer and self.options.health.useClassColor and ClassColor(unit)
 	local r, g, b
-	if classColor then
+	local general = ns.db.general
+	if self.isOwnPet and general.colorMyPet then
+		local own = general.myPetColor
+		r, g, b = own[1], own[2], own[3]
+	elseif classColor then
 		r, g, b = classColor.r, classColor.g, classColor.b
 	elseif isPlayer and not self.isFriend and not self.options.health.useClassColor then
 		-- class colour off: his own colour for enemy players (Enemy page, Enemy Player Color)
@@ -1080,7 +1100,6 @@ function Plate:UpdateColor()
 	else
 		self.health.selection:SetVertexColor(1, 1, 1)
 	end
-	local general = ns.db.general
 	self.executeCurve = nil
 	-- enemies only, and only when the normal colour is plain data a curve can be built from
 	if general.executeColor and not self.isFriend and Plain(r) and Plain(g) and Plain(b) then
@@ -1164,12 +1183,14 @@ function Plate:UpdateTarget()
 	local unit, health = self.unit, self.health
 	if not unit then return end
 	local isTarget = UnitIsUnit(unit, "target")
+	local faded = self.isOtherPet and ns.db.general.fadeOtherPets
 	if issecretvalue(isTarget) then
 		-- Comparison is restricted: the client decides visibility, scale stays neutral.
 		health.selection:Show()
 		health.selection:SetAlphaFromBoolean(isTarget, 0.25, 0)
 		self:SetBorderColor(false)
-		self:SetScale(1)
+		self:SetScale(faded and OTHER_PET_SCALE or 1)
+		if faded then self:SetAlphaFromBoolean(isTarget, 1, OTHER_PET_ALPHA) else self:SetAlpha(1) end
 		return
 	end
 	health.selection:SetAlpha(0.25)
@@ -1177,9 +1198,11 @@ function Plate:UpdateTarget()
 	if isTarget then
 		self:SetBorderColor(true)
 		self:SetScale(ns.db.general.clickable.targetScale)
+		self:SetAlpha(1)
 	else
 		self:SetBorderColor(false)
-		self:SetScale(1)
+		self:SetScale(faded and OTHER_PET_SCALE or 1)
+		self:SetAlpha(faded and OTHER_PET_ALPHA or 1)
 	end
 	ns.UpdateRange(self)
 end

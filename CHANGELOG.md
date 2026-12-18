@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.10.0 — 2026-12-18
+- Your own pet's health bar is teal, so it no longer looks like other players' pets when Show All Pets is on. Option "Color My Pet" (on) and "My Pet's Color" to pick another colour
+- Other friendly players' pets are faded (60%) and smaller (85%) until you target one. Option "Fade Other Players' Pets" (on)
+
 ## v1.9.5 — 2026-12-17
 - Your pet's NamePlate: while your hunter pet is not Happy (below 125% damage), a glowing square with its face shows right beside the crowd control icon, so a stun or fear on the pet still shows too. Option "Show Pet Happiness Warning" (on)
 
