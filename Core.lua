@@ -64,6 +64,7 @@ ns.defaults = {
 		showAbsorbs = true,     -- absorb shields, striped after its health, glow when over full
 		executeColor = true,    -- enemy health bar turns orange in execute range
 		executePercent = 25,
+		showThreat = true,      -- your threat % at the right end of enemy bars, in the threat colour (his pick, 2026-12-18)
 		showRange = true,       -- hunters: yards to the target in a box left of its bar (his ask, 2026-12-16)
 		showSurname = true,     -- Forever's last names after players' first names (his ask, 2026-11-05: on by default)
 		hideWorldNames = false, -- the game's own floating names; off: the addon never touches them unless he switches this on

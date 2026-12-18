@@ -289,6 +289,11 @@ function ns.CreatePlate(base)
 	health.text = top:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	health.text:SetPoint("CENTER", health, "CENTER", 0, 1)
 
+	-- your threat % on this mob at the right end of the bar, in the game's threat colour (his pick, 2026-12-18)
+	health.threat = top:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	health.threat:SetPoint("RIGHT", health, "RIGHT", -3, 1)
+	health.threat:Hide()
+
 	plate.name = plate:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	plate.name:SetPoint("BOTTOM", health, "TOP", 0, 4)
 	plate.name:SetWordWrap(false)
@@ -596,6 +601,8 @@ function Plate:ApplyOptions()
 	local bg = options.health.backgroundColor
 	health.background:SetVertexColor(bg[1], bg[2], bg[3], bg[4])
 	ns.SetFont(health.text, options.health.font, options.health.fontSize, options.health.fontFlags)
+	ns.SetFont(health.threat, options.health.font, math.max(6, math.floor(options.health.fontSize * 0.85 + 0.5)),
+		options.health.fontFlags)
 
 	self.name:ClearAllPoints()
 	if self.nameOnly then
@@ -923,6 +930,7 @@ function Plate:Refresh()
 	self:UpdateName()
 	self:UpdateColor()
 	self:UpdateAggro()
+	self:UpdateThreat()
 	self:UpdateTarget()
 	self:UpdateLevel()
 	self:UpdateClassification()
@@ -957,6 +965,7 @@ function Plate:OnEvent(event)
 		self:UpdateColor()
 		self:UpdateName()
 		self:UpdateAggro()
+		self:UpdateThreat()
 	elseif event == "UNIT_LEVEL" or event == "UNIT_CLASSIFICATION_CHANGED" then
 		self:UpdateLevel()
 		self:UpdateClassification()
@@ -1166,6 +1175,91 @@ end
 
 -- The frame round the bars: dark, or light on the target. Modern frames its power and cast bars
 -- too, in solid black as in his picture.
+-- The player's threat on this mob: the raw number, as the game's own unit tooltip shows it (his
+-- ask 2026-12-18, "match the game"; the scaled one read 18% where the tooltip read 23%). Raw = your
+-- threat against whoever the mob attacks now, so it passes 100% before you pull it (110% melee,
+-- 130% ranged). Plain number: hidden at 0 or off the list,
+-- coloured by the 0-3 state. Secret number (groups, instances): handed to the font string as it is,
+-- never compared; a secret state cannot go into GetThreatStatusColor from addon code, so white then.
+-- The game's own tooltip "Threat" line for the unit (C_TooltipInfo.GetUnit, line type UnitThreat):
+-- the number his tooltip shows, whatever rule the game uses for it (his report 2026-12-18: tooltip
+-- 600% while another player had the mob, plate 255%). nil when absent, secret or not a number.
+local THREAT_LINE = Enum.TooltipDataLineType and Enum.TooltipDataLineType.UnitThreat
+local function TooltipThreat(unit)
+	if not THREAT_LINE or not C_TooltipInfo or not C_TooltipInfo.GetUnit then return nil end
+	local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
+	if not ok or not canaccessvalue(data) or type(data) ~= "table" or not canaccessvalue(data.lines) then return nil end
+	for _, line in ipairs(data.lines or {}) do
+		if canaccessvalue(line) and canaccessvalue(line.type) and line.type == THREAT_LINE then
+			local text = line.leftText
+			if not canaccessvalue(text) or type(text) ~= "string" then return nil end
+			local number = text:match("(%d+)%%")
+			return number and tonumber(number)
+		end
+	end
+	return nil
+end
+
+function Plate:UpdateThreat()
+	local text, unit = self.health.threat, self.unit
+	if not unit or self.isFriend or self.nameOnly or not ns.db.general.showThreat
+		or Plain(UnitIsDeadOrGhost(unit)) then
+		text:Hide()
+		return
+	end
+	local isTanking, status, scaled, raw, rawThreat = UnitDetailedThreatSituation("player", unit)
+	-- First choice: the tooltip's own number, so plate and tooltip always agree.
+	local fromTooltip = TooltipThreat(unit)
+	if fromTooltip then
+		raw = fromTooltip
+	-- Fallback when the tooltip line cannot be read. The game's raw percent stops at 255 (his report
+	-- 2026-12-18: tooltip 999%, plate 255%): past it, your threat against the threat of whoever the mob
+	-- attacks, capped at 999 like the tooltip; only with plain numbers, otherwise 255 stays. It also
+	-- reads 255 while the mob attacks you, where the tooltip said 100%. A mob attacking someone with
+	-- no threat on it: 999.
+	elseif canaccessvalue(raw) and raw and raw >= 255 then
+		if canaccessvalue(isTanking) and isTanking then
+			raw = 100
+		elseif canaccessvalue(rawThreat) and rawThreat then
+			local _, _, _, _, theirs = UnitDetailedThreatSituation(unit .. "target", unit)
+			if canaccessvalue(theirs) and theirs and theirs > 0 then
+				raw = math.min(rawThreat / theirs * 100, 999)
+			elseif canaccessvalue(theirs) and UnitExists(unit .. "target") then
+				raw = 999
+			end
+		end
+	end
+	if issecretvalue(raw) then
+		text:SetFormattedText("%.0f%%", raw)
+	elseif not raw or raw <= 0 then
+		text:Hide()
+		return
+	else
+		text:SetFormattedText("%.0f%%", raw)
+	end
+	-- The colour state: the detailed call's state came back secret in game (his report 2026-12-18:
+	-- colours not working), while UnitThreatSituation's state is the one the red bar already reads
+	-- (IsOnThreatList). Try that first, then the detailed one, then guess from a plain number
+	-- (100 = it attacks you: red), white only when all three are secret.
+	status = Plain(UnitThreatSituation("player", unit)) or Plain(status)
+	if not status and canaccessvalue(scaled) and scaled then
+		status = scaled >= 100 and 3 or 0
+	end
+	if status == 0 then
+		-- safe (under the tank): green at 0% blending to the game's yellow at 100% raw, where the yellow
+		-- state starts (his ask 2026-12-18, grey read as broken). A secret number: plain green.
+		local r, g, b = GetThreatStatusColor(1)
+		local t = 0
+		if canaccessvalue(raw) then t = math.min(math.max(raw, 0), 100) / 100 end
+		text:SetTextColor(r * t, 1 + (g - 1) * t, b * t)
+	elseif status then
+		text:SetTextColor(GetThreatStatusColor(status))
+	else
+		text:SetTextColor(1, 1, 1)
+	end
+	text:Show()
+end
+
 function Plate:SetBorderColor(isTarget)
 	local r, a
 	if isTarget then

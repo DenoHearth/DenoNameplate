@@ -279,6 +279,10 @@ function ns.BuildOptions()
 		"An enemy health bar turns orange once its health is under the percent below.")
 	Range(category, { "general", "executePercent" }, "Execute Percent",
 		"Health percent under which the bar turns orange. 25 suits Drain Soul.", 5, 50, 5)
+	Toggle(category, { "general", "showThreat" }, "Show Threat Percent",
+		"Your threat on an enemy at the right end of its bar, in the game's threat colour: green while low, turning yellow as it climbs, yellow close to "
+		.. "pulling it, orange it attacks you but someone is close behind, red it attacks you firmly. The same number as the game's tooltip: "
+		.. "your threat against whoever it attacks now, so it pulls to you past 110% in melee, 130% at range. Hidden while you are not on its threat list.")
 	Toggle(category, { "general", "showRange" }, "Show Range In Yards (Hunter)",
 		"Hunters only: the distance to your target in yards, in a dark box left of its NamePlate. Green: Auto Shot "
 		.. "can fire (8-35 yards). Red: too close, under 8 yards. Grey: too far. The game gives steps, not the exact yard: "

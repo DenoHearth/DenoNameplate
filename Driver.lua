@@ -174,6 +174,7 @@ function ns.StartDriver()
 				plate:UpdateColor()
 				plate:UpdateName()
 				plate:UpdateAggro()
+				plate:UpdateThreat()
 			end
 		end
 	end)

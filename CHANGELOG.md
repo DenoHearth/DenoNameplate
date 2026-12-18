@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.11.0 — 2026-12-18
+- Enemy NamePlates show your threat % at the right end of the bar, in the game's threat colour: green while low, turning yellow as it climbs, yellow close to pulling, orange it attacks you but someone is close behind, red it attacks you firmly. Same number as the game's tooltip. Option "Show Threat Percent" (on)
+
 ## v1.10.0 — 2026-12-18
 - Your own pet's health bar is teal, so it no longer looks like other players' pets when Show All Pets is on. Option "Color My Pet" (on) and "My Pet's Color" to pick another colour
 - Other friendly players' pets are faded (60%) and smaller (85%) until you target one. Option "Fade Other Players' Pets" (on)
