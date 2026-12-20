@@ -301,6 +301,10 @@ function ns.BuildOptions()
 		"On (default): your own pet's health bar takes the colour below, so it stands out from other players' pets.")
 	ColorPicker(layout, function() return ns.db.general.myPetColor, ns.defaults.general.myPetColor end,
 		"My Pet's Color", "Health bar colour of your own pet while Color My Pet is on. Teal by default.")
+	Toggle(category, { "general", "petLowGlow" }, "Glow When My Pet Is Low",
+		"On (default): a red pulsing glow around your own pet's health bar while its health is under the percent below.")
+	Range(category, { "general", "petLowPercent" }, "My Pet Low Health Percent",
+		"Health percent under which your pet's health bar glows. 40 by default.", 5, 95, 5)
 	Toggle(category, { "general", "fadeOtherPets" }, "Fade Other Players' Pets",
 		"On (default): friendly players' pets are shown faded (60%) and smaller (85%), unless you target one. "
 		.. "Your own pet and enemy players' pets are not changed.")

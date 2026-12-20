@@ -98,6 +98,80 @@ local function SetExecuteColor(bar, unit, curve)
 	bar:SetStatusBarColor(color.r, color.g, color.b)
 end
 
+-- Low pet health (his ask, 2026-12-20): a red glow pulses around his own pet's health bar
+-- under a chosen percent. Health is secret, so the client picks the glow's alpha: a step curve
+-- of 1 below the threshold and 0 above it, handed straight to SetAlpha (which takes secrets
+-- from addon code). One curve per threshold, kept for reuse.
+local PET_LOW_GLOW = { 1, 0.15, 0.1 }
+local PET_LOW_SIZE = 7
+local petLowCurves = {}
+
+local function PetLowCurve(percent)
+	local curve = petLowCurves[percent]
+	if not curve then
+		curve = C_CurveUtil.CreateCurve()
+		curve:SetType(Enum.LuaCurveType.Step)
+		curve:AddPoint(0, 1)
+		curve:AddPoint(percent / 100, 0)
+		petLowCurves[percent] = curve
+	end
+	return curve
+end
+
+-- Four soft bands just outside the bar's 1 px border, bright at the bar and fading outwards,
+-- plus four fainter corners. The outer frame takes the curve's alpha, the inner one pulses.
+local function CreatePetLowGlow(health)
+	local glow = CreateFrame("Frame", nil, health)
+	glow:SetAllPoints()
+	glow:EnableMouse(false)
+	glow:SetAlpha(0)
+	glow:Hide()
+	local pulse = CreateFrame("Frame", nil, glow)
+	pulse:SetAllPoints()
+	local r, g, b = PET_LOW_GLOW[1], PET_LOW_GLOW[2], PET_LOW_GLOW[3]
+	local bright, faint = CreateColor(r, g, b, 0.95), CreateColor(r, g, b, 0)
+	local cornerBright = CreateColor(r, g, b, 0.45)
+	local G = PET_LOW_SIZE
+	local function Band(orientation, minColor, maxColor)
+		local tex = pulse:CreateTexture(nil, "BACKGROUND")
+		tex:SetColorTexture(1, 1, 1, 1)
+		tex:SetBlendMode("ADD")
+		tex:SetGradient(orientation, minColor, maxColor)
+		return tex
+	end
+	local top = Band("VERTICAL", bright, faint)
+	top:SetPoint("BOTTOMLEFT", health, "TOPLEFT", -1, 1)
+	top:SetPoint("BOTTOMRIGHT", health, "TOPRIGHT", 1, 1)
+	top:SetHeight(G)
+	local bottom = Band("VERTICAL", faint, bright)
+	bottom:SetPoint("TOPLEFT", health, "BOTTOMLEFT", -1, -1)
+	bottom:SetPoint("TOPRIGHT", health, "BOTTOMRIGHT", 1, -1)
+	bottom:SetHeight(G)
+	local left = Band("HORIZONTAL", faint, bright)
+	left:SetPoint("TOPRIGHT", health, "TOPLEFT", -1, 1)
+	left:SetPoint("BOTTOMRIGHT", health, "BOTTOMLEFT", -1, -1)
+	left:SetWidth(G)
+	local right = Band("HORIZONTAL", bright, faint)
+	right:SetPoint("TOPLEFT", health, "TOPRIGHT", 1, 1)
+	right:SetPoint("BOTTOMLEFT", health, "BOTTOMRIGHT", 1, -1)
+	right:SetWidth(G)
+	for _, corner in ipairs({ { "BOTTOMRIGHT", "TOPLEFT", -1, 1, true }, { "BOTTOMLEFT", "TOPRIGHT", 1, 1, false },
+		{ "TOPRIGHT", "BOTTOMLEFT", -1, -1, true }, { "TOPLEFT", "BOTTOMRIGHT", 1, -1, false } }) do
+		local tex = corner[5] and Band("HORIZONTAL", faint, cornerBright) or Band("HORIZONTAL", cornerBright, faint)
+		tex:SetPoint(corner[1], health, corner[2], corner[3], corner[4])
+		tex:SetSize(G, G)
+	end
+	local loop = pulse:CreateAnimationGroup()
+	loop:SetLooping("BOUNCE")
+	local fade = loop:CreateAnimation("Alpha")
+	fade:SetFromAlpha(1)
+	fade:SetToAlpha(0.35)
+	fade:SetDuration(0.6)
+	glow.loop = loop
+	health.petLowGlow = glow
+	return glow
+end
+
 local UNIT_EVENTS = {
 	"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_FACTION", "UNIT_FLAGS",
 	"UNIT_THREAT_LIST_UPDATE", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED",
@@ -911,6 +985,10 @@ function Plate:ClearUnit()
 		self.happiness.loop:Stop()
 		self.happiness:Hide()
 	end
+	if self.health.petLowGlow then
+		self.health.petLowGlow.loop:Stop()
+		self.health.petLowGlow:Hide()
+	end
 	ns.UpdateRange(self)
 	self:Hide()
 end
@@ -1030,6 +1108,7 @@ function Plate:UpdateHealth()
 	if self.executeCurve then
 		SetExecuteColor(health, unit, self.executeCurve)
 	end
+	self:UpdatePetLowGlow()
 	self:UpdatePrediction()
 
 	local text = health.text
@@ -1054,6 +1133,22 @@ function Plate:UpdateHealth()
 		text:SetFormattedText(self.modern and "%.1f%%" or "%.0f%%", UnitHealthPercent(unit, true, percentCurve))
 	end
 	text:Show()
+end
+
+function Plate:UpdatePetLowGlow()
+	local general, health = ns.db.general, self.health
+	local glow = health.petLowGlow
+	if not (self.unit and self.isOwnPet and general.petLowGlow) then
+		if glow then
+			glow.loop:Stop()
+			glow:Hide()
+		end
+		return
+	end
+	glow = glow or CreatePetLowGlow(health)
+	glow:SetAlpha(UnitHealthPercent(self.unit, true, PetLowCurve(general.petLowPercent)))
+	glow:Show()
+	if not glow.loop:IsPlaying() then glow.loop:Play() end
 end
 
 function Plate:IsTapDenied()

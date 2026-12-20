@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.12.0 — 2026-12-20
+- Your own pet's health bar glows red and pulses while its health is under 40%. Option "Glow When My Pet Is Low" (on) and the "My Pet Low Health Percent" slider (5-95) to pick the percent
+
 ## v1.11.1 — 2026-12-20
 - Fixed "DenoNameplate was blocked from calling Frame:Show()" in combat: the pet frame's happiness face can show and hide itself again while you fight
 - Pet frame: a small XP bar under your pet's focus bar, same size. Hidden when the pet has no XP to earn

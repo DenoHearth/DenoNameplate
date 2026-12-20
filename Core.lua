@@ -74,6 +74,8 @@ ns.defaults = {
 		-- his pick from the mock-up: his pet teal, other players' pets faded and smaller
 		colorMyPet = true,      -- his own pet's health bar in myPetColor
 		myPetColor = { 0, 0.8, 0.725, 1 },
+		petLowGlow = true,      -- red pulsing glow around his pet's health bar under petLowPercent (his ask, 2026-12-20)
+		petLowPercent = 40,
 		fadeOtherPets = true,   -- friendly players' pets at 60% alpha and 85% size, unless targeted
 		showBox = false,
 		minimap = { show = true, angle = 200 },
