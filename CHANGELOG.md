@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.11.1 — 2026-12-20
+- Fixed "DenoNameplate was blocked from calling Frame:Show()" in combat: the pet frame's happiness face can show and hide itself again while you fight
+- Pet frame: a small XP bar under your pet's focus bar, same size. Hidden when the pet has no XP to earn
+
 ## v1.11.0 — 2026-12-18
 - Enemy NamePlates show your threat % at the right end of the bar, in the game's threat colour: green while low, turning yellow as it climbs, yellow close to pulling, orange it attacks you but someone is close behind, red it attacks you firmly. Same number as the game's tooltip. Option "Show Threat Percent" (on)
 

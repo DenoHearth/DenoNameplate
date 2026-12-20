@@ -132,8 +132,13 @@ local function Build()
 		-- button lies over the face: "/cast Feed Pet" then "/use <bag> <slot>" of the best food,
 		-- set out of combat only (the way Hunter's Field Guide feeds from its pet page). It is the
 		-- pet frame's child, not the face's: the face hides itself in combat, which would be blocked.
+		-- Anchored to the pet frame at the face's spot, never to the face itself: a secure frame
+		-- anchored to a frame makes that frame protected in combat, and then the face's own
+		-- self:Show()/Hide() on UNIT_HAPPINESS was blocked ("DenoNameplate was blocked from
+		-- calling Frame:Show()", his report 2026-12-20).
 		local feed = CreateFrame("Button", nil, frame, "SecureActionButtonTemplate")
-		feed:SetAllPoints(happiness)
+		feed:SetSize(20, 19)
+		feed:SetPoint("RIGHT", frame, "TOPLEFT", 4, RING_Y)
 		feed:SetFrameLevel(happiness:GetFrameLevel() + 2)
 		feed:RegisterForClicks("LeftButtonUp")
 		feed:SetAttribute("useOnKeyDown", false)
@@ -152,6 +157,19 @@ local function Build()
 	power:SetSize(BAR_WIDTH, 5)
 	power:SetPoint("TOPLEFT", health, "BOTTOMLEFT", 0, -1)
 	frame.power = power
+	-- Pet experience under the focus line, same size (his ask, 2026-12-20): GetPetExperience, the
+	-- game's own XP fill. Hidden while the pet has no XP to earn (not a hunter pet, or at the cap).
+	local xp = Bar(frame, ns.WHITE)
+	if C_Texture.GetAtlasInfo("UI-HUD-ExperienceBar-Fill-Experience") then
+		xp:GetStatusBarTexture():SetAtlas("UI-HUD-ExperienceBar-Fill-Experience")
+	else
+		xp:SetStatusBarColor(0.58, 0.0, 0.55)
+	end
+	xp:SetSize(BAR_WIDTH, 5)
+	xp:SetPoint("TOPLEFT", power, "BOTTOMLEFT", 0, -3)
+	xp:Hide()
+	Edge(xp, xp, xp:GetFrameLevel() + 3)
+	frame.xp = xp
 	local edge = CreateFrame("Frame", nil, frame)
 	edge:SetPoint("TOPLEFT", health, "TOPLEFT", 0, 0)
 	edge:SetPoint("BOTTOMRIGHT", power, "BOTTOMRIGHT", 0, 0)
@@ -310,6 +328,21 @@ local function UpdatePower()
 	frame.power:SetValue(UnitPower(UNIT))
 end
 
+-- The cast bar sits under the XP line while it shows, else under the focus line.
+local function UpdateXP()
+	local xp = frame.xp
+	local cur, max = GetPetExperience()
+	cur, max = Plain(cur), Plain(max)
+	local shown = type(cur) == "number" and type(max) == "number" and max > 0
+	if shown then
+		xp:SetMinMaxValues(0, max)
+		xp:SetValue(cur)
+	end
+	xp:SetShown(shown)
+	frame.cast:ClearAllPoints()
+	frame.cast:SetPoint("TOPRIGHT", shown and xp or frame.power, "BOTTOMRIGHT", 0, -3)
+end
+
 local function StopCast()
 	local cast = frame.cast
 	cast:Hide()
@@ -350,6 +383,7 @@ local function UpdateAll()
 	frame.name:SetText(UnitName(UNIT))
 	UpdateHealth()
 	UpdatePower()
+	UpdateXP()
 	UpdateCast()
 	if frame.happiness then frame.happiness:UpdateHappiness() end
 	UpdateFeed()
@@ -366,6 +400,8 @@ local function OnEvent(_, event)
 		UpdateHealth()
 	elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
 		UpdatePower()
+	elseif event == "UNIT_PET_EXPERIENCE" then
+		UpdateXP()
 	elseif CAST_EVENTS[event] then
 		UpdateCast()
 	elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_REGEN_ENABLED" then
@@ -559,6 +595,7 @@ function ns.StartPetFrame()
 	frame:RegisterEvent("BAG_UPDATE_DELAYED")
 	frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 	frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+	frame:RegisterEvent("UNIT_PET_EXPERIENCE")
 	UpdateAll()
 end
 
