@@ -74,8 +74,11 @@ ns.defaults = {
 		-- his pick from the mock-up: his pet teal, other players' pets faded and smaller
 		colorMyPet = true,      -- his own pet's health bar in myPetColor
 		myPetColor = { 0, 0.8, 0.725, 1 },
-		petLowGlow = true,      -- red pulsing glow around his pet's health bar under petLowPercent (his ask, 2026-12-20)
+		petLowGlow = true,      -- proc glow around his pet's health bar under petLowPercent (his ask, 2026-12-20)
+		petLowMend = true,      -- the same glow on Mend Pet's action buttons (his ask, 2026-12-22)
 		petLowPercent = 40,
+		petLowColor = { 1, 0.12, 0.1, 1 },    -- colour of the glow round the bar (his ask, 2026-12-22)
+		petMendColor = { 1, 0.12, 0.1, 1 },   -- and of the one on Mend Pet
 		fadeOtherPets = true,   -- friendly players' pets at 60% alpha and 85% size, unless targeted
 		showBox = false,
 		minimap = { show = true, angle = 200 },
@@ -358,6 +361,7 @@ function ns.Refresh()
 	ns.ApplyClientSettings()
 	if ns.RecheckPets then ns.RecheckPets() end
 	ns.UpdateAllPlates()
+	ns.UpdateMendGlow()
 	ns.UpdateMinimapButton()
 end
 
@@ -399,6 +403,7 @@ loader:SetScript("OnEvent", function(self, event, name)
 			ns.db.general.ccGlowSeconds = ns.SetCCGlowSeconds(ns.db.general.ccGlowSeconds)
 			ns.ApplyClientSettings()
 			ns.StartDriver()
+			ns.StartMendGlow()
 			ns.FillSpareAuras()
 			ns.BuildOptions()
 			ns.CreateMinimapButton()

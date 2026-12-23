@@ -329,11 +329,15 @@ local function UpdatePower()
 end
 
 -- The cast bar sits under the XP line while it shows, else under the focus line.
+-- A pet at its master's level earns no XP, so the line hides until he levels past it (his ask,
+-- 2026-12-23).
 local function UpdateXP()
 	local xp = frame.xp
 	local cur, max = GetPetExperience()
 	cur, max = Plain(cur), Plain(max)
 	local shown = type(cur) == "number" and type(max) == "number" and max > 0
+	local petLevel, myLevel = Plain(UnitLevel(UNIT)), Plain(UnitLevel("player"))
+	if petLevel and myLevel and petLevel >= myLevel then shown = false end
 	if shown then
 		xp:SetMinMaxValues(0, max)
 		xp:SetValue(cur)
@@ -591,7 +595,7 @@ function ns.StartPetFrame()
 	end
 	for event in pairs(CAST_EVENTS) do frame:RegisterUnitEvent(event, UNIT) end
 	frame:RegisterUnitEvent("UNIT_PET", "player")
-	frame:RegisterUnitEvent("UNIT_LEVEL", UNIT)
+	frame:RegisterUnitEvent("UNIT_LEVEL", UNIT, "player")
 	frame:RegisterEvent("BAG_UPDATE_DELAYED")
 	frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 	frame:RegisterEvent("PLAYER_ENTERING_WORLD")

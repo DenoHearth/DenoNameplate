@@ -98,12 +98,17 @@ local function SetExecuteColor(bar, unit, curve)
 	bar:SetStatusBarColor(color.r, color.g, color.b)
 end
 
--- Low pet health (his ask, 2026-12-20): a red glow pulses around his own pet's health bar
--- under a chosen percent. Health is secret, so the client picks the glow's alpha: a step curve
--- of 1 below the threshold and 0 above it, handed straight to SetAlpha (which takes secrets
--- from addon code). One curve per threshold, kept for reuse.
-local PET_LOW_GLOW = { 1, 0.15, 0.1 }
-local PET_LOW_SIZE = 7
+-- Low pet health (his ask, 2026-12-20): a red glow around his own pet's health bar under a
+-- chosen percent. Health is secret, so the client picks the glow's alpha: a step curve of 1
+-- below the threshold and 0 above it (and 0 at no health at all: a dead pet), handed straight
+-- to SetAlpha (which takes secrets from addon code). One curve per threshold, kept for reuse.
+-- 1.12.1 (his report, 2026-12-22: "like a heartbeat glow, not the red version of the yellow
+-- glow you see normally"): the game's own proc glow in red instead of a fading red band.
+local PROC_ATLAS = "UI-HUD-ActionBar-Proc-Loop-Flipbook"
+local PROC_COLUMNS, PROC_ROWS, PROC_FRAMES = 5, 6, 30   -- as in ActionButtonSpellAlerts.xml
+local PROC_CORNER = 30 / 101     -- part of a picture that is a corner; the ring's outer light is 24 / 101
+local PET_LOW_OUTSET = 9         -- 1 px border + 8 of light outside it
+local PET_LOW_CORNER = 10        -- 8 * 30 / 24, so the ring's inner edge sits on the border
 local petLowCurves = {}
 
 local function PetLowCurve(percent)
@@ -111,65 +116,186 @@ local function PetLowCurve(percent)
 	if not curve then
 		curve = C_CurveUtil.CreateCurve()
 		curve:SetType(Enum.LuaCurveType.Step)
-		curve:AddPoint(0, 1)
+		curve:AddPoint(0, 0)
+		curve:AddPoint(0.0001, 1)
 		curve:AddPoint(percent / 100, 0)
 		petLowCurves[percent] = curve
 	end
 	return curve
 end
 
--- Four soft bands just outside the bar's 1 px border, bright at the bar and fading outwards,
--- plus four fainter corners. The outer frame takes the curve's alpha, the inner one pulses.
+-- The art is yellow: grey first, then his colour (his ask, 2026-12-22: "let me be able to choose
+-- glow colors"; petLowColor and petMendColor, red by default).
+local function TintProc(tex, color)
+	tex:SetDesaturated(true)
+	tex:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+end
+
+-- The glow's alpha: the client's pick from the curve, or full while a glow colour is being chosen
+-- in Options (ns.glowPreview), so the colour can be seen on a healthy pet.
+local function PetLowAlpha(unit)
+	if ns.glowPreview then return 1 end
+	return UnitHealthPercent(unit, true, PetLowCurve(ns.db.general.petLowPercent))
+end
+
+-- The proc glow is a square picture; stretched over a wide bar its ends would be a smear. So it
+-- is laid in eight pieces: corners at their own size, sides stretched between them. The game's
+-- FlipBook animation cannot play a piece of a picture, so OnUpdate steps the pieces instead,
+-- 30 pictures a second as on the action bar. It stands still while the glow is hidden.
+local function StepPetLowGlow(glow, elapsed)
+	glow.time = (glow.time + elapsed) % 1
+	local index = math.floor(glow.time * PROC_FRAMES) % PROC_FRAMES
+	if index == glow.index then return end
+	glow.index = index
+	local x = glow.left + (index % PROC_COLUMNS) * glow.cellWidth
+	local y = glow.top + math.floor(index / PROC_COLUMNS) * glow.cellHeight
+	for _, piece in ipairs(glow.pieces) do
+		piece:SetTexCoord(x + piece.x0 * glow.cellWidth, x + piece.x1 * glow.cellWidth,
+			y + piece.y0 * glow.cellHeight, y + piece.y1 * glow.cellHeight)
+	end
+end
+
 local function CreatePetLowGlow(health)
+	local info = C_Texture.GetAtlasInfo(PROC_ATLAS)
+	if not info then return end
 	local glow = CreateFrame("Frame", nil, health)
-	glow:SetAllPoints()
+	glow:SetPoint("TOPLEFT", -PET_LOW_OUTSET, PET_LOW_OUTSET)
+	glow:SetPoint("BOTTOMRIGHT", PET_LOW_OUTSET, -PET_LOW_OUTSET)
 	glow:EnableMouse(false)
 	glow:SetAlpha(0)
 	glow:Hide()
-	local pulse = CreateFrame("Frame", nil, glow)
-	pulse:SetAllPoints()
-	local r, g, b = PET_LOW_GLOW[1], PET_LOW_GLOW[2], PET_LOW_GLOW[3]
-	local bright, faint = CreateColor(r, g, b, 0.95), CreateColor(r, g, b, 0)
-	local cornerBright = CreateColor(r, g, b, 0.45)
-	local G = PET_LOW_SIZE
-	local function Band(orientation, minColor, maxColor)
-		local tex = pulse:CreateTexture(nil, "BACKGROUND")
-		tex:SetColorTexture(1, 1, 1, 1)
-		tex:SetBlendMode("ADD")
-		tex:SetGradient(orientation, minColor, maxColor)
+	glow.left, glow.top = info.leftTexCoord, info.topTexCoord
+	glow.cellWidth = (info.rightTexCoord - info.leftTexCoord) / PROC_COLUMNS
+	glow.cellHeight = (info.bottomTexCoord - info.topTexCoord) / PROC_ROWS
+	glow.pieces, glow.time = {}, 0
+	local function Piece(x0, x1, y0, y1)
+		local tex = glow:CreateTexture(nil, "OVERLAY")
+		tex:SetTexture(info.file or info.filename)
+		tex.x0, tex.x1, tex.y0, tex.y1 = x0, x1, y0, y1
+		glow.pieces[#glow.pieces + 1] = tex
 		return tex
 	end
-	local top = Band("VERTICAL", bright, faint)
-	top:SetPoint("BOTTOMLEFT", health, "TOPLEFT", -1, 1)
-	top:SetPoint("BOTTOMRIGHT", health, "TOPRIGHT", 1, 1)
-	top:SetHeight(G)
-	local bottom = Band("VERTICAL", faint, bright)
-	bottom:SetPoint("TOPLEFT", health, "BOTTOMLEFT", -1, -1)
-	bottom:SetPoint("TOPRIGHT", health, "BOTTOMRIGHT", 1, -1)
-	bottom:SetHeight(G)
-	local left = Band("HORIZONTAL", faint, bright)
-	left:SetPoint("TOPRIGHT", health, "TOPLEFT", -1, 1)
-	left:SetPoint("BOTTOMRIGHT", health, "BOTTOMLEFT", -1, -1)
-	left:SetWidth(G)
-	local right = Band("HORIZONTAL", bright, faint)
-	right:SetPoint("TOPLEFT", health, "TOPRIGHT", 1, 1)
-	right:SetPoint("BOTTOMLEFT", health, "BOTTOMRIGHT", 1, -1)
-	right:SetWidth(G)
-	for _, corner in ipairs({ { "BOTTOMRIGHT", "TOPLEFT", -1, 1, true }, { "BOTTOMLEFT", "TOPRIGHT", 1, 1, false },
-		{ "TOPRIGHT", "BOTTOMLEFT", -1, -1, true }, { "TOPLEFT", "BOTTOMRIGHT", 1, -1, false } }) do
-		local tex = corner[5] and Band("HORIZONTAL", faint, cornerBright) or Band("HORIZONTAL", cornerBright, faint)
-		tex:SetPoint(corner[1], health, corner[2], corner[3], corner[4])
-		tex:SetSize(G, G)
+	local A, B, C = PROC_CORNER, 1 - PROC_CORNER, PET_LOW_CORNER
+	for _, corner in ipairs({ { "TOPLEFT", 0, A, 0, A }, { "TOPRIGHT", B, 1, 0, A },
+		{ "BOTTOMLEFT", 0, A, B, 1 }, { "BOTTOMRIGHT", B, 1, B, 1 } }) do
+		local tex = Piece(corner[2], corner[3], corner[4], corner[5])
+		tex:SetSize(C, C)
+		tex:SetPoint(corner[1])
 	end
-	local loop = pulse:CreateAnimationGroup()
-	loop:SetLooping("BOUNCE")
-	local fade = loop:CreateAnimation("Alpha")
-	fade:SetFromAlpha(1)
-	fade:SetToAlpha(0.35)
-	fade:SetDuration(0.6)
-	glow.loop = loop
+	local top = Piece(A, B, 0, A)
+	top:SetPoint("TOPLEFT", C, 0)
+	top:SetPoint("BOTTOMRIGHT", glow, "TOPRIGHT", -C, -C)
+	local bottom = Piece(A, B, B, 1)
+	bottom:SetPoint("TOPLEFT", glow, "BOTTOMLEFT", C, C)
+	bottom:SetPoint("BOTTOMRIGHT", -C, 0)
+	local left = Piece(0, A, A, B)
+	left:SetPoint("TOPLEFT", 0, -C)
+	left:SetPoint("BOTTOMRIGHT", glow, "BOTTOMLEFT", C, C)
+	local right = Piece(B, 1, A, B)
+	right:SetPoint("TOPLEFT", glow, "TOPRIGHT", -C, -C)
+	right:SetPoint("BOTTOMRIGHT", 0, C)
+	StepPetLowGlow(glow, 0)
+	glow:SetScript("OnUpdate", StepPetLowGlow)
 	health.petLowGlow = glow
 	return glow
+end
+
+-- The same glow on Mend Pet's action buttons at the same health (his ask, 2026-12-22: "I also
+-- want mend pet ability to glow when the nameplate glows as well"). One overlay per button that
+-- ever held Mend Pet: a plain frame of ours laid over the button, so it may be shown and hidden
+-- in combat; its alpha comes from the same curve. It also glows while the pet's plate is out of sight.
+local MEND_PET = 136                 -- rank 1; the other ranks are found by the shared name
+local mendOverlays = {}              -- action button -> overlay
+
+local function MendOverlay(button)
+	local overlay = mendOverlays[button]
+	if overlay then return overlay end
+	overlay = CreateFrame("Frame", nil, button)
+	overlay:SetPoint("CENTER")
+	overlay:SetFrameLevel(button:GetFrameLevel() + 10)
+	overlay:EnableMouse(false)
+	overlay:SetAlpha(0)
+	overlay:Hide()
+	local glow = overlay:CreateTexture(nil, "OVERLAY")
+	glow:SetAtlas(PROC_ATLAS)
+	glow:SetAllPoints()
+	local loop = overlay:CreateAnimationGroup()
+	loop:SetLooping("REPEAT")
+	local flip = loop:CreateAnimation("FlipBook")
+	flip:SetDuration(1)
+	flip:SetFlipBookRows(PROC_ROWS)
+	flip:SetFlipBookColumns(PROC_COLUMNS)
+	flip:SetFlipBookFrames(PROC_FRAMES)
+	flip:SetTarget(glow)
+	overlay.loop, overlay.glow = loop, glow
+	overlay:SetScript("OnShow", function() loop:Play() end)     -- a hidden bar stops the animation
+	mendOverlays[button] = overlay
+	return overlay
+end
+
+-- The spell a slot casts, macros too (the spell the macro shows now).
+local function SlotSpell(slot)
+	local kind, id, subType = GetActionInfo(slot)
+	if not (canaccessvalue(kind) and canaccessvalue(id) and canaccessvalue(subType)) then return end
+	if kind == "spell" then return id end
+	if kind == "macro" and id then
+		if subType == "spell" then return id end
+		if not subType or subType == "" then return Plain(GetMacroSpell(id)) end
+	end
+end
+
+local function UpdateMendAlpha()
+	if not next(mendOverlays) or not Plain(UnitExists("pet")) then return end
+	for _, overlay in pairs(mendOverlays) do
+		overlay:SetAlpha(PetLowAlpha("pet"))
+	end
+end
+
+function ns.UpdateMendGlow()
+	local name = ns.db.general.petLowMend and Plain(UnitExists("pet")) and Plain(C_Spell.GetSpellName(MEND_PET))
+	for _, prefix in ipairs(ActionButtonUtil.ActionBarButtonNames) do
+		for i = 1, 12 do
+			local button = _G[prefix .. i]
+			local slot = name and button and Plain(button.action)
+			local spell = slot and SlotSpell(slot)
+			if spell and Plain(C_Spell.GetSpellName(spell)) == name then
+				local overlay = MendOverlay(button)
+				local width, height = button:GetSize()
+				overlay:SetSize(width * 1.4, height * 1.4)     -- as Blizzard's own alert
+				TintProc(overlay.glow, ns.db.general.petMendColor)
+				overlay:Show()
+				if not overlay.loop:IsPlaying() then overlay.loop:Play() end
+			elseif button and mendOverlays[button] then
+				mendOverlays[button].loop:Stop()
+				mendOverlays[button]:Hide()
+			end
+		end
+	end
+	UpdateMendAlpha()
+end
+
+function ns.StartMendGlow()
+	local _, class = UnitClass("player")
+	if class ~= "HUNTER" then return end
+	local watcher, queued = CreateFrame("Frame"), false
+	for _, event in ipairs({ "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+		"UPDATE_MACROS", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+		watcher:RegisterEvent(event)
+	end
+	watcher:RegisterUnitEvent("UNIT_PET", "player")
+	watcher:RegisterUnitEvent("UNIT_HEALTH", "pet")
+	watcher:RegisterUnitEvent("UNIT_MAXHEALTH", "pet")
+	watcher:SetScript("OnEvent", function(_, event)
+		if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then return UpdateMendAlpha() end
+		-- one look a moment later: these come in bursts, and the buttons take their new slot first
+		if queued then return end
+		queued = true
+		C_Timer.After(0.1, function()
+			queued = false
+			ns.UpdateMendGlow()
+		end)
+	end)
+	ns.UpdateMendGlow()
 end
 
 local UNIT_EVENTS = {
@@ -985,10 +1111,7 @@ function Plate:ClearUnit()
 		self.happiness.loop:Stop()
 		self.happiness:Hide()
 	end
-	if self.health.petLowGlow then
-		self.health.petLowGlow.loop:Stop()
-		self.health.petLowGlow:Hide()
-	end
+	if self.health.petLowGlow then self.health.petLowGlow:Hide() end
 	ns.UpdateRange(self)
 	self:Hide()
 end
@@ -1139,16 +1262,14 @@ function Plate:UpdatePetLowGlow()
 	local general, health = ns.db.general, self.health
 	local glow = health.petLowGlow
 	if not (self.unit and self.isOwnPet and general.petLowGlow) then
-		if glow then
-			glow.loop:Stop()
-			glow:Hide()
-		end
+		if glow then glow:Hide() end
 		return
 	end
 	glow = glow or CreatePetLowGlow(health)
-	glow:SetAlpha(UnitHealthPercent(self.unit, true, PetLowCurve(general.petLowPercent)))
+	if not glow then return end
+	for _, piece in ipairs(glow.pieces) do TintProc(piece, general.petLowColor) end
+	glow:SetAlpha(PetLowAlpha(self.unit))
 	glow:Show()
-	if not glow.loop:IsPlaying() then glow.loop:Play() end
 end
 
 function Plate:IsTapDenied()

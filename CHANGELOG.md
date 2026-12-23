@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.12.2 — 2026-12-23
+- Pet frame: the XP bar hides while your pet is the same level as you, and comes back when you level past it
+
+## v1.12.1 — 2026-12-22
+- The low health glow around your pet's bar is now the game's own moving ability glow in red, instead of a fading red band
+- Mend Pet glows red on your action bars at the same moment. Option "Glow Mend Pet When My Pet Is Low" (on)
+- Choose the colour of both glows: "My Pet Glow Color" and "Mend Pet Glow Color" (red by default). The glow shows while you choose
+
 ## v1.12.0 — 2026-12-20
 - Your own pet's health bar glows red and pulses while its health is under 40%. Option "Glow When My Pet Is Low" (on) and the "My Pet Low Health Percent" slider (5-95) to pick the percent
 

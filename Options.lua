@@ -141,30 +141,51 @@ end
 
 -- A colour: the Settings API has no colour control, so a button opens the picker. `get` returns
 -- the colour table in use and its default: a group's health colours (backgroundColor, playerColor,
--- peacefulColor) or a General one (myPetColor).
-local function ColorPicker(layout, get, label, tooltip)
+-- peacefulColor) or a General one (myPetColor). `glow`: one of the pet low health glows, shown at
+-- full strength while its picker is open.
+local function RefreshColors()
+	ns.UpdateAllPlates()
+	ns.UpdateMendGlow()
+end
+
+local pickerHooked = false
+local function PreviewGlow(on)
+	if on and not pickerHooked then
+		pickerHooked = true
+		ColorPickerFrame:HookScript("OnHide", function()
+			if not ns.glowPreview then return end
+			ns.glowPreview = nil
+			RefreshColors()
+		end)
+	end
+	ns.glowPreview = on or nil
+end
+
+local function ColorPicker(layout, get, label, tooltip, glow)
 	local function Open()
 		local color = get()
 		local previous = { color[1], color[2], color[3], color[4] }
 		local function Apply()
 			local r, g, b = ColorPickerFrame:GetColorRGB()
 			color[1], color[2], color[3], color[4] = r, g, b, ColorPickerFrame:GetColorAlpha()
-			ns.UpdateAllPlates()
+			RefreshColors()
 		end
+		PreviewGlow(glow)
 		ColorPickerFrame:SetupColorPickerAndShow({
 			r = color[1], g = color[2], b = color[3], opacity = color[4], hasOpacity = true,
 			swatchFunc = Apply,
 			opacityFunc = Apply,
 			cancelFunc = function()
 				color[1], color[2], color[3], color[4] = previous[1], previous[2], previous[3], previous[4]
-				ns.UpdateAllPlates()
+				RefreshColors()
 			end,
 		})
+		RefreshColors()
 	end
 	local function Reset()
 		local color, default = get()
 		color[1], color[2], color[3], color[4] = default[1], default[2], default[3], default[4]
-		ns.UpdateAllPlates()
+		RefreshColors()
 	end
 	layout:AddInitializer(CreateSettingsButtonInitializer(label, "Choose", Open, tooltip, true))
 	layout:AddInitializer(CreateSettingsButtonInitializer("Reset " .. label, "Reset", Reset, nil, true))
@@ -302,9 +323,17 @@ function ns.BuildOptions()
 	ColorPicker(layout, function() return ns.db.general.myPetColor, ns.defaults.general.myPetColor end,
 		"My Pet's Color", "Health bar colour of your own pet while Color My Pet is on. Teal by default.")
 	Toggle(category, { "general", "petLowGlow" }, "Glow When My Pet Is Low",
-		"On (default): a red pulsing glow around your own pet's health bar while its health is under the percent below.")
+		"On (default): the game's moving ability glow around your own pet's health bar while its health is under the percent below.")
+	Toggle(category, { "general", "petLowMend" }, "Glow Mend Pet When My Pet Is Low",
+		"On (default): Mend Pet glows on your action bars while your pet's health is under the percent below.")
 	Range(category, { "general", "petLowPercent" }, "My Pet Low Health Percent",
-		"Health percent under which your pet's health bar glows. 40 by default.", 5, 95, 5)
+		"Health percent under which your pet's health bar and Mend Pet glow. 40 by default.", 5, 95, 5)
+	ColorPicker(layout, function() return ns.db.general.petLowColor, ns.defaults.general.petLowColor end,
+		"My Pet Glow Color", "Colour of the glow around your pet's health bar. Red by default. "
+		.. "It shows on your pet while you choose.", true)
+	ColorPicker(layout, function() return ns.db.general.petMendColor, ns.defaults.general.petMendColor end,
+		"Mend Pet Glow Color", "Colour of the glow on Mend Pet on your action bars. Red by default. "
+		.. "It shows on the button while you choose, if your pet is out.", true)
 	Toggle(category, { "general", "fadeOtherPets" }, "Fade Other Players' Pets",
 		"On (default): friendly players' pets are shown faded (60%) and smaller (85%), unless you target one. "
 		.. "Your own pet and enemy players' pets are not changed.")
