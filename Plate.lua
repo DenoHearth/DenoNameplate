@@ -921,6 +921,119 @@ function Plate:ApplyOptions()
 		self.cc:SetEnabled(shown)
 		if self.ccGlow then self.ccGlow:SetEnabled(shown) end
 	end
+	self:UpdateWrath()
+end
+
+------------------------------------------------------------------------------------------
+-- Bestial Wrath on his own pet (his ask, 2027-01-02, design 1 of three mock-ups): a glowing icon
+-- left of the pet's bar with the seconds left, yellow for the last three. Only one pet is his, so
+-- one container does for all plates; it moves to whichever plate carries the pet. The client fills
+-- it (addon code may not read auras in combat) and runs the glow while the buff is there.
+------------------------------------------------------------------------------------------
+local WRATH_SPELL = 19574        -- the buff on the pet; 1310831 is the hunter's own damage buff
+local WRATH_KEY = "wrath"
+local WRATH_GAP = 8              -- bar border, then room for the glow (it reaches 7 past the icon)
+local wrath, wrathPlate, wrathUnit
+
+local wrathTimeColor = C_CurveUtil.CreateColorCurve()
+wrathTimeColor:SetType(Enum.LuaCurveType.Step)
+wrathTimeColor:AddPoint(0, CreateColor(1, 0.92, 0, 1))
+wrathTimeColor:AddPoint(3, CreateColor(1, 1, 1, 1))
+
+local function IsHunter()
+	local _, class = UnitClass("player")
+	return class == "HUNTER"
+end
+
+local function BuildWrath(parent)
+	local container = CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
+	container:SetSize(CC_ICON, CC_ICON)
+	container:AddAuraSlot(WRATH_KEY, "HELPFUL", {
+		candidateFilters = { includeSpellIDs = { [WRATH_SPELL] = true } },
+		-- Every region is built and handed over here; the button is sealed afterwards.
+		initializeFrame = function(button)
+			NoMouse(button)
+			button:SetSize(CC_ICON, CC_ICON)
+			button:SetPoint("CENTER", container, "CENTER")
+			local border = button:CreateTexture(nil, "BACKGROUND")
+			border:SetAllPoints()
+			border:SetColorTexture(0, 0, 0, 1)
+			local icon = button:CreateTexture(nil, "ARTWORK")
+			icon:SetPoint("TOPLEFT", 1, -1)
+			icon:SetPoint("BOTTOMRIGHT", -1, 1)
+			icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+			button:SetIcon(icon)
+			local info = C_Texture.GetAtlasInfo(CC_GLOW_ATLAS)
+			if info then
+				local glow = button:CreateTexture(nil, "ARTWORK", nil, 2)
+				glow:SetSize(CC_GLOW_SIZE, CC_GLOW_SIZE)
+				glow:SetPoint("CENTER")
+				if button.AddAuraShownAnimation then
+					glow:SetAtlas(CC_GLOW_ATLAS)
+					local loop = button:CreateAnimationGroup()
+					loop:SetLooping("REPEAT")
+					local flip = loop:CreateAnimation("FlipBook")
+					flip:SetDuration(1)
+					flip:SetFlipBookRows(CC_GLOW_ROWS)
+					flip:SetFlipBookColumns(CC_GLOW_COLUMNS)
+					flip:SetFlipBookFrames(CC_GLOW_FRAMES)
+					flip:SetTarget(glow)
+					-- the client plays it when the buff appears and stops it when it ends
+					button:AddAuraShownAnimation(loop)
+				else
+					-- no such call on this client: the first picture of the glow, standing still
+					glow:SetTexture(info.file or info.filename)
+					local left, top = info.leftTexCoord, info.topTexCoord
+					glow:SetTexCoord(left, left + (info.rightTexCoord - left) / CC_GLOW_COLUMNS,
+						top, top + (info.bottomTexCoord - top) / CC_GLOW_ROWS)
+				end
+			end
+			local time = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+			time:SetPoint("CENTER", 0, 0)
+			button:SetDurationText(time, {
+				textFormatter = ccTimeFormat,
+				textColor = { curve = wrathTimeColor, property = Enum.DurationTextBindingProperty.RemainingDuration },
+			})
+		end,
+	})
+	return container
+end
+
+function Plate:ReleaseWrath()
+	if wrathPlate ~= self then return end
+	wrathPlate, wrathUnit = nil, nil
+	wrath:SetEnabled(false)
+	ns.SetLeftInset(self, 0)
+end
+
+function Plate:UpdateWrath()
+	local unit = self.unit
+	if not (unit and ns.db.general.showBestialWrath and IsHunter() and IsOwnPet(unit)) then
+		self:ReleaseWrath()
+		return
+	end
+	if not wrath then
+		-- containers can only be built out of combat; AfterCombat comes back here
+		if InCombatLockdown() or not HasAuraContainer() then return end
+		wrath = BuildWrath(self)
+	end
+	if wrathPlate ~= self then
+		if wrathPlate then wrathPlate:ReleaseWrath() end
+		wrathPlate = self
+		wrath:SetParent(self)
+		wrath:SetFrameLevel(self:GetFrameLevel() + 6)
+	end
+	wrath:ClearAllPoints()
+	-- by its centre: the client resizes a container around its slot
+	wrath:SetPoint("CENTER", self.nameOnly and self.name or self.health, "LEFT", -(WRATH_GAP + CC_ICON / 2), 0)
+	if wrathUnit ~= unit then
+		wrathUnit = unit
+		wrath:SetUnit(unit)
+	end
+	wrath:SetEnabled(true)
+	-- the raid icon and its neighbours left of the bar make room, for hunters who have the talent
+	local known = Plain(C_SpellBook.IsSpellKnown(WRATH_SPELL))
+	ns.SetLeftInset(self, known and WRATH_GAP + CC_ICON + 7 or 0)
 end
 
 ------------------------------------------------------------------------------------------
@@ -1107,6 +1220,7 @@ function Plate:ClearUnit()
 	if self.cc then self.cc:SetEnabled(false) end
 	if self.purge then self.purge:SetEnabled(false) end
 	if self.ccGlow then self.ccGlow:SetEnabled(false) end
+	self:ReleaseWrath()
 	if self.happiness then
 		self.happiness.loop:Stop()
 		self.happiness:Hide()

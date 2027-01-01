@@ -329,8 +329,15 @@ local function SetLeftEdge(plate, shown)
 	if shown then
 		plate.leftEdge:SetPoint("RIGHT", plate.rangeBox, "LEFT", -1, 0)
 	else
-		plate.leftEdge:SetPoint("RIGHT", plate.health, "LEFT", 0, 0)
+		plate.leftEdge:SetPoint("RIGHT", plate.health, "LEFT", -(plate.leftInset or 0), 0)
 	end
+end
+
+-- Room kept free between the bar and what hangs left of it (the Bestial Wrath icon, Plate.lua).
+function ns.SetLeftInset(plate, inset)
+	if (plate.leftInset or 0) == inset then return end
+	plate.leftInset = inset
+	SetLeftEdge(plate, plate.rangeBox:IsShown())
 end
 
 function ns.BuildRangeBox(plate)

@@ -68,6 +68,7 @@ ns.defaults = {
 		showRange = true,       -- hunters: yards to the target in a box left of its bar (his ask, 2026-12-16)
 		showSurname = true,     -- Forever's last names after players' first names (his ask, 2026-11-05: on by default)
 		hideWorldNames = false, -- the game's own floating names; off: the addon never touches them unless he switches this on
+		showBestialWrath = true, -- glowing icon with seconds left of his pet's bar (his ask, 2027-01-02)
 		showMyPetPlate = true,  -- his ask, 2026-11-05: a NamePlate on his own pet, on by default
 		showAllPets = false,    -- other players' pets too (his ask, 2026-11-05: an option, off by default)
 		-- with all pets shown, his own pet and other players' pets had the same blue bar (his report, 2026-12-18);

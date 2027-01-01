@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.13.0 — 2027-01-02
+- Bestial Wrath on your pet: a glowing icon with the seconds left shows beside your pet's health bar while it is active, yellow for the last 3 seconds. Option "Show Bestial Wrath On My Pet" (on)
+
 ## v1.12.2 — 2026-12-23
 - Pet frame: the XP bar hides while your pet is the same level as you, and comes back when you level past it
 

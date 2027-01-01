@@ -140,6 +140,7 @@ function ns.AfterCombat()
 			end
 			plate:ApplyOptions()
 		end
+		plate:UpdateWrath()
 	end
 	-- ready rows for plates the game first hands out in the next fight
 	ns.FillSpareAuras()
@@ -168,7 +169,11 @@ function ns.StartDriver()
 		elseif event == "QUEST_LOG_UPDATE" then
 			for _, plate in pairs(active) do plate:UpdateQuestIcon() end
 		elseif event == "UNIT_HAPPINESS" or event == "UNIT_PET" then
-			for _, plate in pairs(active) do plate:UpdateHappiness() end
+			for _, plate in pairs(active) do
+				plate:UpdateHappiness()
+				-- a new pet's plate can come up before the game calls it "pet"
+				if event == "UNIT_PET" then plate:UpdateWrath() end
+			end
 		elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
 			for _, plate in pairs(active) do
 				plate:UpdateColor()

@@ -281,6 +281,9 @@ function ns.BuildOptions()
 	Toggle(category, { "general", "showPetHappiness" }, "Show Pet Happiness Warning",
 		"A glowing square with your pet's face beside the crowd control icon on your pet's NamePlate while it is "
 		.. "not Happy (below 125% damage). Hunters only.")
+	Toggle(category, { "general", "showBestialWrath" }, "Show Bestial Wrath On My Pet",
+		"On (default): a glowing Bestial Wrath icon with the seconds left beside your pet's health bar while it is active. "
+		.. "Hunters only.")
 	Toggle(category, { "general", "showPurge" }, "Show Removable Enemy Buffs",
 		"Magic buffs on an enemy that can be dispelled or purged, in a blue frame beside its NamePlate. Only while "
 		.. "you can remove one: with a Felhunter out, or as a Shaman or Priest.")
